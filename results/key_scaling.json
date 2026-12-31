@@ -1,0 +1,32 @@
+[
+  {
+    "N": 10,
+    "pairwise_keys": 45,
+    "kdc_keys": 10,
+    "reduction_pct": 77.78
+  },
+  {
+    "N": 50,
+    "pairwise_keys": 1225,
+    "kdc_keys": 50,
+    "reduction_pct": 95.92
+  },
+  {
+    "N": 100,
+    "pairwise_keys": 4950,
+    "kdc_keys": 100,
+    "reduction_pct": 97.98
+  },
+  {
+    "N": 500,
+    "pairwise_keys": 124750,
+    "kdc_keys": 500,
+    "reduction_pct": 99.6
+  },
+  {
+    "N": 1000,
+    "pairwise_keys": 499500,
+    "kdc_keys": 1000,
+    "reduction_pct": 99.8
+  }
+]

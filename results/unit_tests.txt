@@ -1,0 +1,15 @@
+test_tc01_nist_fips197_test_vectors (test_lab09.TestLab09SecureRPC.test_tc01_nist_fips197_test_vectors) ... ok
+test_tc02_cbc_random_iv_and_pkcs7 (test_lab09.TestLab09SecureRPC.test_tc02_cbc_random_iv_and_pkcs7) ... ok
+test_tc03_three_os_subprocesses_end_to_end (test_lab09.TestLab09SecureRPC.test_tc03_three_os_subprocesses_end_to_end) ... ok
+test_tc04_kdc_nonce_mismatch_rejected (test_lab09.TestLab09SecureRPC.test_tc04_kdc_nonce_mismatch_rejected) ... ok
+test_tc05_challenge_rb_and_unauthenticated_rpc (test_lab09.TestLab09SecureRPC.test_tc05_challenge_rb_and_unauthenticated_rpc) ... ok
+test_tc06_hmac_tampering_and_aad_swap (test_lab09.TestLab09SecureRPC.test_tc06_hmac_tampering_and_aad_swap) ... ok
+test_tc07_rpc_nonce_replay_rejected (test_lab09.TestLab09SecureRPC.test_tc07_rpc_nonce_replay_rejected) ... ok
+test_tc08_ticket_replay_and_expiration (test_lab09.TestLab09SecureRPC.test_tc08_ticket_replay_and_expiration) ... ok
+test_tc09_stale_timestamp_rejected (test_lab09.TestLab09SecureRPC.test_tc09_stale_timestamp_rejected) ... ok
+test_tc10_forged_ticket_wrong_key_rejected (test_lab09.TestLab09SecureRPC.test_tc10_forged_ticket_wrong_key_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 5.265s
+
+OK
