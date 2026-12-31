@@ -8,8 +8,11 @@ test_tc07_rpc_nonce_replay_rejected (test_lab09.TestLab09SecureRPC.test_tc07_rpc
 test_tc08_ticket_replay_and_expiration (test_lab09.TestLab09SecureRPC.test_tc08_ticket_replay_and_expiration) ... ok
 test_tc09_stale_timestamp_rejected (test_lab09.TestLab09SecureRPC.test_tc09_stale_timestamp_rejected) ... ok
 test_tc10_forged_ticket_wrong_key_rejected (test_lab09.TestLab09SecureRPC.test_tc10_forged_ticket_wrong_key_rejected) ... ok
+test_tc11_session_renewal (test_lab09.TestLab09SecureRPC.test_tc11_session_renewal) ... ok
+test_tc12_interrupted_renewal_preserves_session (test_lab09.TestLab09SecureRPC.test_tc12_interrupted_renewal_preserves_session) ... ok
+test_tc13_unicode_key_and_null_value (test_lab09.TestLab09SecureRPC.test_tc13_unicode_key_and_null_value) ... ok
 
 ----------------------------------------------------------------------
-Ran 10 tests in 5.265s
+Ran 13 tests in 9.197s
 
 OK

@@ -54,8 +54,7 @@ class SecureRPCClient:
 
     def authenticate(self, nonce_a: int | None = None) -> dict[str, Any]:
         """Thực thi bắt tay Needham-Schroeder 5 bước với KDC và Server_Bob."""
-        r_a = (secrets.randbelow(89999) + 10000) if nonce_a is None else int(nonce_a)
-        self.last_nonce_a = r_a
+        r_a = secrets.randbits(128) if nonce_a is None else int(nonce_a)
         self._emit(
             f"[CLIENT] Requesting Session Key for {self.server_id} from KDC (Nonce R_A = {r_a})..."
         )
@@ -87,8 +86,6 @@ class SecureRPCClient:
 
         k_ab = base64.b64decode(reply["session_key_b64"], validate=True)
         ticket_bob = reply["ticket_bob"]
-        self.session_key = k_ab
-        self.last_ticket = ticket_bob
         self._emit(
             f"[CLIENT] Decrypted KDC Response (K_AB fp={key_fingerprint(k_ab)}) | "
             f"Ticket_Bob Forwarded to {self.server_id}."
@@ -100,7 +97,6 @@ class SecureRPCClient:
             {"nonce_a": r_a, "client_id": self.client_id},
             aad="NS_MSG3_RA",
         )
-        self.last_enc_ra = enc_ra
         init_resp = send_rpc(
             self.server_addr[0],
             self.server_addr[1],
@@ -118,8 +114,9 @@ class SecureRPCClient:
         ch_body = open_packet(k_ab, init_resp["enc_rb"], aad=f"NS_MSG4:{session_id}")
         if int(ch_body.get("nonce_a_echo", -1)) != r_a:
             raise SecurityError("SERVER_NONCE_A_MISMATCH")
+        if ch_body.get("server_id") != self.server_id:
+            raise SecurityError("SERVER_ID_MISMATCH")
         r_b = int(ch_body["nonce_b"])
-        self.last_nonce_b = r_b
 
         # Bước 5: Trả lời thử thách E_{K_AB}(R_B - 1)
         enc_rb_minus_1 = seal_packet(
@@ -141,10 +138,17 @@ class SecureRPCClient:
             raise SecurityError(f"SERVER_CONFIRM_FAILED:{confirm_resp.get('error')}")
 
         confirm_body = open_packet(k_ab, confirm_resp["enc_confirm"], aad=f"NS_OK:{session_id}")
-        if confirm_body.get("status") != "AUTHENTICATED":
+        if confirm_body.get("status") != "AUTHENTICATED" or confirm_body.get("session_id") != session_id:
             raise SecurityError("AUTHENTICATION_NOT_CONFIRMED")
 
+        # Chỉ chuyển sang phiên mới sau khi Bob xác nhận bước cuối.
         self.session_id = session_id
+        self.session_key = k_ab
+        self.last_ticket = ticket_bob
+        self.last_enc_ra = enc_ra
+        self.last_nonce_a = r_a
+        self.last_nonce_b = r_b
+        self.last_wire_packet = None
         self._emit(
             f"[CLIENT] Secure Channel Established with {self.server_id}! "
             f"(session={session_id[:8]}, R_B={r_b})"

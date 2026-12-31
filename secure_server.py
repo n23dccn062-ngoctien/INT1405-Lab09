@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import argparse
 import base64
-import hashlib
+import math
 import secrets
 import signal
 import sys
@@ -122,16 +122,6 @@ class SecureResourceServer:
             self._emit("[SERVER] REJECTED Ticket_Bob: TICKET_EXPIRED")
             return {"ok": False, "error": "TICKET_EXPIRED"}
 
-        ticket_digest = hashlib.sha256(
-            f"{ticket_id}:{ticket_env.get('ciphertext', '')}".encode("utf-8")
-        ).hexdigest()
-        with self._lock:
-            self._prune_unlocked(now)
-            if ticket_digest in self._seen_tickets:
-                self._emit("[SERVER] REJECTED Ticket_Bob: TICKET_REPLAY_DETECTED")
-                return {"ok": False, "error": "TICKET_REPLAY_DETECTED"}
-            self._seen_tickets[ticket_digest] = expires_at + self.max_clock_skew
-
         try:
             k_ab = base64.b64decode(ticket["session_key_b64"], validate=True)
             auth_ra = open_packet(k_ab, enc_ra, aad="NS_MSG3_RA")
@@ -144,10 +134,15 @@ class SecureResourceServer:
             return {"ok": False, "error": "CLIENT_ID_MISMATCH"}
 
         nonce_a = auth_ra.get("nonce_a")
-        nonce_b = secrets.randbelow(89999) + 10000
+        nonce_b = secrets.randbits(128)
         session_id = secrets.token_hex(8)
 
         with self._lock:
+            self._prune_unlocked(now)
+            if ticket_id in self._seen_tickets:
+                self._emit("[SERVER] REJECTED Ticket_Bob: TICKET_REPLAY_DETECTED")
+                return {"ok": False, "error": "TICKET_REPLAY_DETECTED"}
+            self._seen_tickets[ticket_id] = expires_at + self.max_clock_skew
             self._sessions[session_id] = {
                 "client_id": client_id,
                 "k_ab": k_ab,
@@ -192,6 +187,10 @@ class SecureResourceServer:
             return {"ok": False, "error": "CHALLENGE_MISMATCH"}
 
         with self._lock:
+            if time.time() > sess["expires_at"] + self.max_clock_skew:
+                return {"ok": False, "error": "SESSION_EXPIRED"}
+            if sess["authenticated"]:
+                return {"ok": False, "error": "HANDSHAKE_REPLAY_DETECTED"}
             sess["authenticated"] = True
         self._emit(
             f"[SERVER] Nonce Challenge R_B = {sess['challenge_rb']} Verified "
@@ -227,11 +226,11 @@ class SecureResourceServer:
             return {"ok": False, "error": str(exc)}
 
         # Bước 2: Kiểm tra độ mới qua timestamp và cache nonce (chống Replay)
-        rpc_nonce = str(payload.get("nonce", ""))
+        rpc_nonce = payload.get("nonce")
         ts = float(payload.get("ts", 0))
-        if not rpc_nonce:
+        if not isinstance(rpc_nonce, str) or not rpc_nonce:
             return {"ok": False, "error": "MISSING_NONCE"}
-        if abs(now - ts) > self.max_clock_skew:
+        if not math.isfinite(ts) or abs(now - ts) > self.max_clock_skew:
             self._emit(
                 f"[SERVER] REJECTED SECURE_RPC: STALE_TIMESTAMP (delta={abs(now - ts):.1f}s)"
             )
@@ -245,7 +244,7 @@ class SecureResourceServer:
                     f"(duplicate nonce={rpc_nonce[:12]}...)"
                 )
                 return {"ok": False, "error": "REPLAY_ATTACK_DETECTED"}
-            sess["seen_nonces"][rpc_nonce] = now + self.nonce_ttl
+            sess["seen_nonces"][rpc_nonce] = max(now + self.nonce_ttl, ts + self.max_clock_skew)
 
             op = str(payload.get("op", ""))
             key = str(payload.get("key", ""))
@@ -259,7 +258,8 @@ class SecureResourceServer:
                 else:
                     result = {"status": "OK", "op": "Read", "key": key, "found": False, "value": None}
             elif op == "Delete":
-                existed = self._store.pop(key, None) is not None
+                existed = key in self._store
+                self._store.pop(key, None)
                 result = {"status": "OK", "op": "Delete", "key": key, "deleted": existed}
             else:
                 result = {"status": "ERROR", "error": f"UNSUPPORTED_OP:{op}"}

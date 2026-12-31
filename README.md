@@ -91,6 +91,7 @@ flowchart TD
 - **Tách khóa (`derive_channel_keys`):** Từ khóa phiên `K_AB` (32 byte), dùng HMAC-SHA256 với nhãn ngữ cảnh khác nhau để sinh `K_enc` và `K_mac` độc lập.
 - **Phong bì Encrypt-then-MAC:** `{"iv": b64(16B), "ciphertext": b64, "hmac": hex}` trong đó HMAC phủ `b"INT1405-v1|" + len(aad) + aad + iv + ciphertext` (`aad = "RPC_REQ:{session_id}"`), ngăn kẻ tấn công tráo gói tin sang phiên khác.
 - **Chống Replay 2 tầng:** Tầng bắt tay kiểm tra TTL vé, `ticket_id` trong `seen_tickets` và thử thách `R_B - 1` dùng một lần; tầng RPC kiểm tra `|now - ts| <= 30s` và cache `seen_nonces`.
+- **Phạm vi mô phỏng:** KDC và hai đầu cuối dùng khóa dài hạn mẫu cố định để có thể chạy riêng từng tiến trình trên localhost. Mỗi lần bắt tay, KDC sinh khóa phiên mới. Dữ liệu, phiên và bộ nhớ nonce nằm trong RAM của Bob. Khi Bob khởi động lại, các trạng thái này mất.
 - **Ghi chú thực tế:** Bộ mã khối AES thuần Python được dùng nhằm bảo đảm tái lập dễ dàng không cần cài thư viện ngoài. Trong hệ thống sản xuất, cần dùng thư viện đã tăng tốc phần cứng và chống tấn công kênh kề (như OpenSSL / `cryptography` AES-GCM).
 
 Phân tích đầy đủ mối đe dọa (*Threat Matrix*) và đối chiếu với **Kerberos v5 / TLS 1.3** nằm trong **[Design_Report_Lab09.pdf](Design_Report_Lab09.pdf)**.
@@ -99,7 +100,7 @@ Phân tích đầy đủ mối đe dọa (*Threat Matrix*) và đối chiếu v�
 
 - **Python 3.10+ (thư viện chuẩn):** `socket`, `socketserver`, `threading`, `subprocess`, `secrets`, `hmac`, `hashlib`, `base64`, `json`, `struct`, `unittest`.
 - **Mật mã học:** AES-128/256 (NIST FIPS-197 thuần Python, đã kiểm chứng vector chuẩn), AES-CBC + PKCS#7, HMAC-SHA256.
-- **GitHub Actions:** Kiểm thử tự động trên macOS qua `.github/workflows/macos.yml`.
+- **GitHub Actions:** Kiểm thử tự động bằng Python 3.11 trên Ubuntu qua `.github/workflows/macos.yml`.
 
 ## 7. Cấu trúc thư mục
 
@@ -110,13 +111,13 @@ INT1405-Lab09/
 ├── kdc_daemon.py                 # Tiến trình 1: KDC Daemon cấp vé Needham-Schroeder
 ├── secure_server.py              # Tiến trình 2: Server_Bob (AES-CBC + HMAC + Anti-Replay)
 ├── secure_client.py              # Tiến trình 3: Client_Alice proxy
-├── demo.py                       # Khởi chạy 3 tiến trình OS thật & 5 kịch bản tấn công/phòng thủ
-├── test_lab09.py                 # 10 kiểm thử bảo mật (gồm NIST FIPS-197 C.1 & C.3)
+├── demo.py                       # Khởi chạy 3 tiến trình OS thật & 7 kịch bản kiểm chứng
+├── test_lab09.py                 # 13 kiểm thử bảo mật (gồm NIST FIPS-197 C.1 & C.3)
 ├── results/
 │   ├── demo_trace.txt            # Log thực thi đầy đủ trên 3 tiến trình
-│   ├── unit_tests.txt            # Log chạy 10 kiểm thử tự động
+│   ├── unit_tests.txt            # Log chạy 13 kiểm thử tự động
 │   └── key_scaling.json          # Bảng số liệu giảm khóa của KDC (N = 10..1000)
-├── screenshots/                  # 4 ảnh chụp màn hình terminal nền đen chữ trắng
+├── screenshots/                  # 6 ảnh chụp màn hình terminal nền đen chữ trắng
 ├── Design_Report_Lab09.pdf       # Báo cáo thiết kế bảo mật 2 trang (A4, trắng đen)
 ├── Cau_hoi_lecture09.pdf         # Bài làm câu hỏi cuối Lecture 09
 ├── .github/workflows/macos.yml
@@ -134,12 +135,12 @@ cd INT1405-Lab09
 
 ## 9. Hướng dẫn chạy chương trình
 
-### Cách 1: Chạy tự động 3 tiến trình và 5 kịch bản kiểm chứng
+### Cách 1: Chạy tự động 3 tiến trình và 7 kịch bản kiểm chứng
 
 | Mục đích | Windows | macOS và Linux |
 |---|---|---|
 | Chạy demo 3 tiến trình (`demo.py`) | `py demo.py` | `python3 demo.py` |
-| Chạy 10 kiểm thử bảo mật | `py -m unittest -v` | `python3 -m unittest -v` |
+| Chạy 13 kiểm thử bảo mật | `py -m unittest -v` | `python3 -m unittest -v` |
 
 ### Cách 2: Chạy thủ công từng tiến trình trên 3 cửa sổ terminal
 
@@ -160,7 +161,7 @@ python3 secure_client.py --kdc-port 9101 --server-port 9102
 
 ### Kịch bản 1 & 2. Bắt tay Needham-Schroeder (3 PID riêng biệt) và RPC mã hóa AES-256-CBC + HMAC-SHA256
 
-Ba tiến trình chạy độc lập (`KDC PID=4100`, `Server_Bob PID=18852`, `Client PID=16876`) hoàn tất xác thực hai chiều với cùng dấu vân tay khóa phiên `K_AB fp=5dfb2c44b10c`, `R_A = 84920` và `R_B = 25073`. Hai lời gọi `Read('Balance')` liên tiếp cho hai giá trị IV và ciphertext khác nhau (`IV1!=IV2`, `CT1!=CT2`).
+Đầu [nhật ký demo](results/demo_trace.txt) ghi PID của ba tiến trình và hai cổng TCP do hệ điều hành cấp. Alice và Bob hoàn tất thử thách, sau đó Alice ghi `Balance = 500` và đọc lại hai lần. Cả hai lần đều trả về `500`, với IV và bản mã khác nhau. PID, nonce, IV và khóa phiên được tạo lại khi chạy.
 
 ![Bắt tay Needham-Schroeder và RPC mã hóa](screenshots/01_kdc_and_secure_rpc.png)
 
@@ -178,13 +179,25 @@ Yêu cầu từ `Intruder_Eve` bị KDC từ chối (`UNKNOWN_PRINCIPAL`). Bản
 
 ![Từ chối principal lạ và thống kê khóa KDC](screenshots/03_key_scaling.png)
 
+### Kịch bản 6. Xin khóa phiên mới và đọc lại số dư
+
+Alice bắt tay lần thứ hai khi Bob vẫn đang chạy. Demo so sánh mã phiên và khóa trong bộ nhớ rồi đọc lại `Balance` qua phiên mới. Cả mã phiên và khóa đều đổi, số dư vẫn là `900`. Alice chỉ thay cặp mã phiên và khóa sau khi nhận xác nhận cuối của Bob. TC12 kiểm tra riêng trường hợp lần xác nhận này bị gián đoạn.
+
+![Đổi phiên và đọc lại số dư](screenshots/05_session_renewal.png)
+
+### Kịch bản 7. Phân biệt giá trị null với khóa chưa tồn tại
+
+Alice ghi giá trị JSON `null` dưới khóa `sổ-tiết-kiệm`. Lần đọc đầu trả về `found=True`, dù giá trị là `null`. Lệnh xóa trả về `deleted=True`, sau đó đọc lại cho `found=False`. Cả bốn thao tác đều đi qua kênh RPC đã xác thực.
+
+![Ghi, đọc và xóa giá trị null qua RPC](screenshots/06_unicode_null.png)
+
 ### Kết quả unittest
 
-![Kết quả 10 kiểm thử bảo mật](screenshots/04_unit_tests.png)
+![Kết quả 13 kiểm thử bảo mật](screenshots/04_unit_tests.png)
 
 ## 11. Kiểm thử và xử lý ngoại lệ
 
-Bộ [10 kiểm thử bảo mật và tích hợp](test_lab09.py) đạt 100% trong `5.265s` ([log kiểm thử](results/unit_tests.txt) · [Workflow macOS](.github/workflows/macos.yml)):
+Cả [13 kiểm thử](test_lab09.py) đều đạt. Có thể đối chiếu từng dòng trong [nhật ký unittest](results/unit_tests.txt) và chạy lại bằng lệnh ở mục 9. [Cấu hình GitHub Actions](.github/workflows/macos.yml) chạy cả unittest và demo.
 
 | Mã | Nội dung kiểm thử | Mong đợi | Trạng thái |
 |---|---|---|---|
@@ -198,7 +211,12 @@ Bộ [10 kiểm thử bảo mật và tích hợp](test_lab09.py) đạt 100% tr
 | TC08 | Phát lại & hết hạn vé | Chặn `TICKET_REPLAY_DETECTED` và `TICKET_EXPIRED` | Đạt |
 | TC09 | Dấu thời gian quá cũ | RPC trễ `120s` bị chặn với `STALE_TIMESTAMP` | Đạt |
 | TC10 | Giả mạo `Ticket_Bob` khóa sai | Chặn `INVALID_TICKET:HMAC_VERIFICATION_FAILED` | Đạt |
+| TC11 | Xin lại khóa phiên qua KDC | Mã phiên và khóa đều đổi, vẫn đọc được số dư | Đạt |
+| TC12 | Gián đoạn xác nhận khi xin lại khóa | Client tiếp tục gọi RPC qua phiên cũ còn hạn | Đạt |
+| TC13 | Khóa Unicode, giá trị JSON null | Đọc thấy khóa, xóa thành công một lần, sau đó đọc thấy khóa đã mất | Đạt |
 
 ## 12. Kết luận
 
-Chương trình hoàn thiện kênh RPC bảo mật trên 3 tiến trình socket tách biệt kết hợp trung tâm phân phối khóa KDC theo giao thức Needham-Schroeder (bổ sung dấu thời gian Denning-Sacco), mã hóa AES-256-CBC đúng chuẩn FIPS-197, xác thực toàn vẹn HMAC-SHA256 theo hướng *Encrypt-then-MAC* và cơ chế Nonce hai tầng chống phát lại. Toàn bộ kịch bản demo và 10 kiểm thử bảo mật xác nhận hệ thống bảo vệ hiệu quả trước các tấn công nghe lén, sửa đổi, giả mạo và phát lại. Chi tiết phân tích rủi ro và đối chiếu Kerberos v5 / TLS 1.3 nằm trong [Design_Report_Lab09.pdf](Design_Report_Lab09.pdf).
+KDC chỉ tham gia khi cấp vé. Sau khi bắt tay, Alice gọi trực tiếp Bob. Trong lần chạy đã lưu, Bob từ chối gói sai HMAC và gói có nonce đã dùng, số dư vẫn là `900`. Mã mẫu chạy trên localhost với đồng hồ chung của máy. Các kết quả mô tả hành vi của bộ mô phỏng trong những trường hợp đã thử.
+
+[Nhật ký 7 kịch bản](results/demo_trace.txt) · [Số khóa theo số máy](results/key_scaling.json) · [Báo cáo thiết kế](Design_Report_Lab09.pdf)

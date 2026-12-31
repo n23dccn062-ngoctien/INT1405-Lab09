@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from crypto_primitives import SecurityError
-from rpc_transport import find_free_port, send_rpc
+from rpc_transport import send_rpc
 from secure_client import SecureRPCClient
 
 
@@ -25,6 +25,7 @@ class _ProcLogPipe:
         self.proc = proc
         self.sink = sink
         self.lock = lock
+        self.port = 0
         self.ready = threading.Event()
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
@@ -34,6 +35,7 @@ class _ProcLogPipe:
         for raw in self.proc.stdout:
             line = raw.rstrip("\r\n")
             if "READY " in line:
+                self.port = int(line.rsplit(":", 1)[1])
                 self.ready.set()
             with self.lock:
                 self.sink.append(line)
@@ -56,14 +58,12 @@ def main() -> None:
             transcript.append(msg)
         print(msg, flush=True)
 
-    kdc_port = find_free_port()
-    srv_port = find_free_port()
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
 
     script_dir = Path(__file__).resolve().parent
     kdc_proc = subprocess.Popen(
-        [sys.executable, "-u", str(script_dir / "kdc_daemon.py"), "--port", str(kdc_port)],
+        [sys.executable, "-u", str(script_dir / "kdc_daemon.py"), "--port", "0"],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -71,7 +71,7 @@ def main() -> None:
         env=env,
     )
     srv_proc = subprocess.Popen(
-        [sys.executable, "-u", str(script_dir / "secure_server.py"), "--port", str(srv_port)],
+        [sys.executable, "-u", str(script_dir / "secure_server.py"), "--port", "0"],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -84,6 +84,7 @@ def main() -> None:
         srv_pipe = _ProcLogPipe(srv_proc, transcript, lock)
         _wait_ready(kdc_pipe, "KDC")
         _wait_ready(srv_pipe, "Server_Bob")
+        kdc_port, srv_port = kdc_pipe.port, srv_pipe.port
 
         log("=" * 74)
         log("LAB 09: SECURE RPC & KDC AUTHENTICATION PROXY SIMULATOR (3 PROCESSES)")
@@ -98,7 +99,7 @@ def main() -> None:
 
         # ---- Kịch bản 1: Bắt tay Needham-Schroeder ----
         log("\n--- SCENARIO 1: Needham-Schroeder KDC Handshake ---")
-        auth_info = client.authenticate(nonce_a=84920)
+        auth_info = client.authenticate()
         time.sleep(0.1)
 
         # ---- Kịch bản 2: Kênh RPC bảo mật AES-256-CBC + HMAC-SHA256 ----
@@ -191,7 +192,31 @@ def main() -> None:
             json.dumps(scaling_rows, indent=2),
             encoding="utf-8",
         )
-        log(f"\n[SUMMARY] Active session authenticated={bool(auth_info['session_id'])} | key_fp={auth_info['key_fp']}")
+        assert res_write["value"] == res_read1["value"] == res_read2["value"] == 500
+        assert iv1 != iv2 and ct1 != ct2
+        assert tamper_resp["error"] == mac_resp["error"] == "HMAC_VERIFICATION_FAILED"
+        assert replay_resp["error"] == "REPLAY_ATTACK_DETECTED" and res_after["value"] == 900
+        assert ticket_replay["error"] == "TICKET_REPLAY_DETECTED"
+        assert rogue_resp["error"] == "UNKNOWN_PRINCIPAL"
+
+        log("\n--- SCENARIO 6: Renew session and read existing data ---")
+        old_key = client.session_key
+        renewed = client.authenticate()
+        new_id = renewed["session_id"] != auth_info["session_id"]
+        new_key = client.session_key != old_key
+        balance = client.call_rpc("Read", "Balance")["value"]
+        assert new_id and new_key and balance == 900
+        log(f"[CHECK] New session ID={new_id} | New session key={new_key} | Balance={balance}")
+
+        log("\n--- SCENARIO 7: Unicode key and JSON null over secure RPC ---")
+        key = "sổ-tiết-kiệm"
+        client.call_rpc("Write", key, None)
+        read = client.call_rpc("Read", key)
+        deleted = client.call_rpc("Delete", key)["deleted"]
+        missing = client.call_rpc("Read", key)
+        assert read["found"] and read["value"] is None and deleted and not missing["found"]
+        log(f"[CHECK] Stored null: found={read['found']} | Deleted={deleted} | After delete: found={missing['found']}")
+        log("\n[SUMMARY] 7 scenarios verified across KDC, client and server.")
         time.sleep(0.15)
     finally:
         for proc in (kdc_proc, srv_proc):
@@ -210,4 +235,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")
     main()

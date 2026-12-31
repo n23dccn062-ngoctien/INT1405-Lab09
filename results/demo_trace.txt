@@ -1,26 +1,26 @@
-[KDC] READY 127.0.0.1:55688
-[SERVER] READY 127.0.0.1:55689
+[KDC] READY 127.0.0.1:62977
+[SERVER] READY 127.0.0.1:62979
 ==========================================================================
 LAB 09: SECURE RPC & KDC AUTHENTICATION PROXY SIMULATOR (3 PROCESSES)
-KDC PID=4100 (:55688) | Server_Bob PID=18852 (:55689) | Client PID=16876
+KDC PID=11524 (:62977) | Server_Bob PID=13412 (:62979) | Client PID=9792
 ==========================================================================
 
 --- SCENARIO 1: Needham-Schroeder KDC Handshake ---
-[CLIENT] Requesting Session Key for Server_Bob from KDC (Nonce R_A = 84920)...
-[KDC] Ticket_Bob Generated | Session Key K_AB Created (fp=5dfb2c44b10c) | Client_Alice -> Server_Bob (R_A=84920)
-[CLIENT] Decrypted KDC Response (K_AB fp=5dfb2c44b10c) | Ticket_Bob Forwarded to Server_Bob.
-[SERVER] Ticket_Bob Decrypted (K_AB fp=5dfb2c44b10c) | Issuing Challenge R_B = 25073 to Client_Alice.
-[SERVER] Nonce Challenge R_B = 25073 Verified (R_B - 1 = 25072) | Session cffa89bc AUTHENTICATED.
-[CLIENT] Secure Channel Established with Server_Bob! (session=cffa89bc, R_B=25073)
+[CLIENT] Requesting Session Key for Server_Bob from KDC (Nonce R_A = 76491449553006919909080264621969514974)...
+[KDC] Ticket_Bob Generated | Session Key K_AB Created (fp=0e777781cd01) | Client_Alice -> Server_Bob (R_A=76491449553006919909080264621969514974)
+[CLIENT] Decrypted KDC Response (K_AB fp=0e777781cd01) | Ticket_Bob Forwarded to Server_Bob.
+[SERVER] Ticket_Bob Decrypted (K_AB fp=0e777781cd01) | Issuing Challenge R_B = 308687508988858627366847369799040135806 to Client_Alice.
+[SERVER] Nonce Challenge R_B = 308687508988858627366847369799040135806 Verified (R_B - 1 = 308687508988858627366847369799040135805) | Session 8ad32a5b AUTHENTICATED.
+[CLIENT] Secure Channel Established with Server_Bob! (session=8ad32a5b, R_B=308687508988858627366847369799040135806)
 
 --- SCENARIO 2: Encrypted RPC (AES-256-CBC + HMAC-SHA256) ---
-[CLIENT] Executing Secure RPC: Write('Balance', 500) | iv=GOAe+R1PrXwq.. hmac=4a2c9a34723b..
-[SERVER] HMAC Verified OK | Nonce Fresh OK (3bf2ee42...) | Decrypted RPC Write('Balance') Successful.
+[CLIENT] Executing Secure RPC: Write('Balance', 500) | iv=jtLcMrXNbgHu.. hmac=beeddf82fa30..
+[SERVER] HMAC Verified OK | Nonce Fresh OK (2d6eeba2...) | Decrypted RPC Write('Balance') Successful.
 [CLIENT] Write Response (decrypted & MAC ok): {'key': 'Balance', 'op': 'Write', 'status': 'OK', 'value': 500}
-[CLIENT] Executing Secure RPC: Read('Balance') | iv=VuFqqeSMcf23.. hmac=d9738fefe713..
-[SERVER] HMAC Verified OK | Nonce Fresh OK (e68e61e9...) | Decrypted RPC Read('Balance') Successful.
-[CLIENT] Executing Secure RPC: Read('Balance') | iv=qZ12HlScK/7e.. hmac=cab00d0952b2..
-[SERVER] HMAC Verified OK | Nonce Fresh OK (2d1d60b9...) | Decrypted RPC Read('Balance') Successful.
+[CLIENT] Executing Secure RPC: Read('Balance') | iv=JtouzxubqaqD.. hmac=b315eaf36d76..
+[SERVER] HMAC Verified OK | Nonce Fresh OK (4f811d03...) | Decrypted RPC Read('Balance') Successful.
+[CLIENT] Executing Secure RPC: Read('Balance') | iv=YOWX5OSSWBHQ.. hmac=400958d6bcff..
+[SERVER] HMAC Verified OK | Nonce Fresh OK (e6ad12eb...) | Decrypted RPC Read('Balance') Successful.
 [CLIENT] Read1=500 | Read2=500
 [CHECK] CBC Random IV Check: IV1!=IV2 (True) | CT1!=CT2 (True)
 
@@ -31,16 +31,16 @@ KDC PID=4100 (:55688) | Server_Bob PID=18852 (:55689) | Client PID=16876
 [ATTACKER] Modified HMAC tag -> Server returned: {'ok': False, 'error': 'HMAC_VERIFICATION_FAILED'}
 
 --- SCENARIO 4: Replay Attack Mitigation (Nonce & Denning-Sacco Ticket) ---
-[CLIENT] Executing Secure RPC: Write('Balance', 900) | iv=LPm3s5Y+njvZ.. hmac=ceaf8ed949fe..
-[SERVER] HMAC Verified OK | Nonce Fresh OK (fd0154c0...) | Decrypted RPC Write('Balance') Successful.
+[CLIENT] Executing Secure RPC: Write('Balance', 900) | iv=9iohSOwjfJ8h.. hmac=e67813bd6c86..
+[SERVER] HMAC Verified OK | Nonce Fresh OK (f32692fb...) | Decrypted RPC Write('Balance') Successful.
 [CLIENT] Updated Balance -> 900
-[SERVER] REJECTED SECURE_RPC: REPLAY_ATTACK_DETECTED (duplicate nonce=3bf2ee42d1d6...)
+[SERVER] REJECTED SECURE_RPC: REPLAY_ATTACK_DETECTED (duplicate nonce=2d6eeba2788c...)
 [ATTACKER] Replayed captured Write('Balance', 500) -> Server returned: {'ok': False, 'error': 'REPLAY_ATTACK_DETECTED'}
-[CLIENT] Executing Secure RPC: Read('Balance') | iv=2BWBAc0g5/r0.. hmac=7e78c59980e5..
-[SERVER] HMAC Verified OK | Nonce Fresh OK (192eb3f0...) | Decrypted RPC Read('Balance') Successful.
+[CLIENT] Executing Secure RPC: Read('Balance') | iv=ldmvFWYoHgNf.. hmac=deddbd199806..
+[SERVER] HMAC Verified OK | Nonce Fresh OK (e9552429...) | Decrypted RPC Read('Balance') Successful.
 [CLIENT] Balance unchanged after replay attempt: 900
-[ATTACKER] Replayed old Ticket_Bob (Msg 3) -> Server returned: {'ok': False, 'error': 'TICKET_REPLAY_DETECTED'}
 [SERVER] REJECTED Ticket_Bob: TICKET_REPLAY_DETECTED
+[ATTACKER] Replayed old Ticket_Bob (Msg 3) -> Server returned: {'ok': False, 'error': 'TICKET_REPLAY_DETECTED'}
 
 --- SCENARIO 5: Unknown Principal & KDC Key Scaling Math ---
 [KDC] REJECTED unknown principal: client=Intruder_Eve, server=Server_Bob
@@ -53,4 +53,26 @@ KDC PID=4100 (:55688) | Server_Bob PID=18852 (:55689) | Client PID=16876
      500 |            124,750 |           500 |     99.60%
     1000 |            499,500 |         1,000 |     99.80%
 
-[SUMMARY] Active session authenticated=True | key_fp=5dfb2c44b10c
+--- SCENARIO 6: Renew session and read existing data ---
+[CLIENT] Requesting Session Key for Server_Bob from KDC (Nonce R_A = 324215846849805811730929626123221765851)...
+[KDC] Ticket_Bob Generated | Session Key K_AB Created (fp=f3f5a52ee1d2) | Client_Alice -> Server_Bob (R_A=324215846849805811730929626123221765851)
+[CLIENT] Decrypted KDC Response (K_AB fp=f3f5a52ee1d2) | Ticket_Bob Forwarded to Server_Bob.
+[SERVER] Ticket_Bob Decrypted (K_AB fp=f3f5a52ee1d2) | Issuing Challenge R_B = 138872233429132019703109677334820608697 to Client_Alice.
+[SERVER] Nonce Challenge R_B = 138872233429132019703109677334820608697 Verified (R_B - 1 = 138872233429132019703109677334820608696) | Session 98327b33 AUTHENTICATED.
+[CLIENT] Secure Channel Established with Server_Bob! (session=98327b33, R_B=138872233429132019703109677334820608697)
+[CLIENT] Executing Secure RPC: Read('Balance') | iv=G4b68RE944cO.. hmac=43dd19edd6f8..
+[SERVER] HMAC Verified OK | Nonce Fresh OK (66471a3b...) | Decrypted RPC Read('Balance') Successful.
+[CHECK] New session ID=True | New session key=True | Balance=900
+
+--- SCENARIO 7: Unicode key and JSON null over secure RPC ---
+[CLIENT] Executing Secure RPC: Write('sổ-tiết-kiệm', None) | iv=EyRygu0sbxbl.. hmac=b7fd0340f221..
+[SERVER] HMAC Verified OK | Nonce Fresh OK (d104b16b...) | Decrypted RPC Write('sổ-tiết-kiệm') Successful.
+[CLIENT] Executing Secure RPC: Read('sổ-tiết-kiệm') | iv=CXwTfYcvLIMd.. hmac=4b9c08d40e27..
+[SERVER] HMAC Verified OK | Nonce Fresh OK (bdc7981d...) | Decrypted RPC Read('sổ-tiết-kiệm') Successful.
+[CLIENT] Executing Secure RPC: Delete('sổ-tiết-kiệm') | iv=Ka7EeQut4vxN.. hmac=9504a947b989..
+[SERVER] HMAC Verified OK | Nonce Fresh OK (4df0f9e8...) | Decrypted RPC Delete('sổ-tiết-kiệm') Successful.
+[CLIENT] Executing Secure RPC: Read('sổ-tiết-kiệm') | iv=c9bNr4UIPs/E.. hmac=094fe8e9683a..
+[SERVER] HMAC Verified OK | Nonce Fresh OK (78270b22...) | Decrypted RPC Read('sổ-tiết-kiệm') Successful.
+[CHECK] Stored null: found=True | Deleted=True | After delete: found=False
+
+[SUMMARY] 7 scenarios verified across KDC, client and server.

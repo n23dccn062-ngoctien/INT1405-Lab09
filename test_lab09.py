@@ -13,6 +13,7 @@ import sys
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from crypto_primitives import (
     AESCipher,
@@ -24,7 +25,7 @@ from crypto_primitives import (
     seal_packet,
 )
 from kdc_daemon import KDCDaemon, derive_demo_master_key
-from rpc_transport import find_free_port, send_rpc
+from rpc_transport import send_rpc
 from secure_client import SecureRPCClient
 from secure_server import SecureResourceServer
 
@@ -65,21 +66,19 @@ class TestLab09SecureRPC(unittest.TestCase):
             pkcs7_unpad(b"a" * 15 + b"\x04")
 
     def test_tc03_three_os_subprocesses_end_to_end(self) -> None:
-        kdc_port = find_free_port()
-        srv_port = find_free_port()
         env = os.environ.copy()
         env["PYTHONIOENCODING"] = "utf-8"
         base = Path(__file__).resolve().parent
 
         kdc_p = subprocess.Popen(
-            [sys.executable, "-u", str(base / "kdc_daemon.py"), "--port", str(kdc_port)],
+            [sys.executable, "-u", str(base / "kdc_daemon.py"), "--port", "0"],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
             env=env,
         )
         srv_p = subprocess.Popen(
-            [sys.executable, "-u", str(base / "secure_server.py"), "--port", str(srv_port)],
+            [sys.executable, "-u", str(base / "secure_server.py"), "--port", "0"],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -87,8 +86,12 @@ class TestLab09SecureRPC(unittest.TestCase):
         )
         try:
             assert kdc_p.stdout is not None and srv_p.stdout is not None
-            self.assertIn("READY", kdc_p.stdout.readline())
-            self.assertIn("READY", srv_p.stdout.readline())
+            kdc_ready = kdc_p.stdout.readline()
+            srv_ready = srv_p.stdout.readline()
+            self.assertIn("READY", kdc_ready)
+            self.assertIn("READY", srv_ready)
+            kdc_port = int(kdc_ready.rsplit(":", 1)[1])
+            srv_port = int(srv_ready.rsplit(":", 1)[1])
 
             with contextlib.redirect_stdout(io.StringIO()):
                 client = SecureRPCClient(("127.0.0.1", kdc_port), ("127.0.0.1", srv_port))
@@ -125,10 +128,11 @@ class TestLab09SecureRPC(unittest.TestCase):
                 {"action": "KDC_AS_REQ", "client_id": "Client_Alice", "server_id": "Server_Bob", "nonce_a": 11111},
             )
             self.assertTrue(kdc_resp["ok"])
-            # Nếu kẻ tấn công gửi lại bản trả lời cũ cho Client mong chờ nonce 22222 thì bị phát hiện
-            from crypto_primitives import open_packet
-            dec = open_packet(derive_demo_master_key("Client_Alice"), kdc_resp["enc_reply"], aad="KDC_RESP:Client_Alice")
-            self.assertNotEqual(dec["nonce_a"], 22222)
+            with patch("secure_client.send_rpc", return_value=kdc_resp) as rpc:
+                with self.assertRaisesRegex(SecurityError, "KDC_NONCE_MISMATCH"):
+                    client.authenticate(nonce_a=22222)
+            self.assertEqual(rpc.call_count, 1)
+            self.assertIsNone(client.session_id)
         finally:
             kdc.stop()
             srv.stop()
@@ -283,6 +287,50 @@ class TestLab09SecureRPC(unittest.TestCase):
         finally:
             kdc.stop()
             srv.stop()
+
+    def test_tc11_session_renewal(self) -> None:
+        kdc, srv, client = self._start_cluster()
+        self.addCleanup(kdc.stop)
+        self.addCleanup(srv.stop)
+        first = client.authenticate()
+        old_key = client.session_key
+        client.call_rpc("Write", "Balance", 900)
+        second = client.authenticate()
+        self.assertNotEqual(first["session_id"], second["session_id"])
+        self.assertNotEqual(old_key, client.session_key)
+        self.assertEqual(client.call_rpc("Read", "Balance")["value"], 900)
+
+    def test_tc12_interrupted_renewal_preserves_session(self) -> None:
+        kdc, srv, client = self._start_cluster()
+        self.addCleanup(kdc.stop)
+        self.addCleanup(srv.stop)
+        first = client.authenticate()
+        client.call_rpc("Write", "Balance", 720)
+
+        def interrupt_confirm(host, port, request, timeout):
+            if request["action"] == "NS_AUTH_CONFIRM":
+                raise TimeoutError("confirmation timed out")
+            return send_rpc(host, port, request, timeout=timeout)
+
+        with patch("secure_client.send_rpc", side_effect=interrupt_confirm):
+            with self.assertRaises(TimeoutError):
+                client.authenticate()
+        self.assertEqual(client.session_id, first["session_id"])
+        self.assertEqual(client.call_rpc("Read", "Balance")["value"], 720)
+
+    def test_tc13_unicode_key_and_null_value(self) -> None:
+        kdc, srv, client = self._start_cluster()
+        self.addCleanup(kdc.stop)
+        self.addCleanup(srv.stop)
+        client.authenticate()
+        key = "sổ-tiết-kiệm"
+        client.call_rpc("Write", key, None)
+        before = client.call_rpc("Read", key)
+        self.assertTrue(before["found"])
+        self.assertIsNone(before["value"])
+        self.assertTrue(client.call_rpc("Delete", key)["deleted"])
+        self.assertFalse(client.call_rpc("Read", key)["found"])
+        self.assertFalse(client.call_rpc("Delete", key)["deleted"])
 
 
 if __name__ == "__main__":
